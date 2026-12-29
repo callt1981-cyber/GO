@@ -78,6 +78,49 @@
   }
 </style>
 <style id="qrPageOverride"></style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=DM+Sans:wght@400;500;700&display=swap">
+<style media="screen">
+:root{--bg:#eef4f5;--card:#fff;--border:#d5e3e5;--text:#102a32;--muted:#5b737a;--accent:#0b7f7b;--amber:#d98a1f;--danger-bg:#fdecea;--field:#f7fafb;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#081a20;--card:#0f252c;--border:#21434c;--text:#e6f2f3;--muted:#92adb3;--accent:#12908a;--field:#0b1f26;color-scheme:dark}}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);padding:clamp(10px,2.5vw,28px)}
+h1{font-family:'Outfit',sans-serif;letter-spacing:-.01em}
+#appWrapper{max-width:1500px;margin:auto}
+.topbar{position:relative;overflow:hidden;color:#fff;background:linear-gradient(120deg,#0c2b36,#0b5f66 60%,#0e8f8a);border-radius:24px;padding:24px;margin-bottom:20px}
+.topbar h1{font-size:clamp(1.5rem,4vw,2.3rem)}
+.topbar .sub,.topbar .who{color:#cfe9ea}
+.topbar>div{position:relative;z-index:1}
+/* a pair of lenses with a glint */
+.topbar::before,.topbar::after{content:"";position:absolute;width:150px;height:150px;top:-35px;border-radius:50%;border:9px solid rgba(217,138,31,.75);background:linear-gradient(135deg,transparent 40%,rgba(255,255,255,.35) 50%,transparent 60%) 0 0/300% 300%;transition:background-position .9s}
+.topbar::before{left:44%}.topbar::after{left:calc(44% + 168px)}
+.topbar:hover::before,.topbar:hover::after{background-position:100% 100%}
+#stats{display:flex;gap:28px;flex-wrap:wrap;width:100%}
+#stats b{display:block;font:700 1.9rem 'Outfit',sans-serif}
+#stats span{font-size:.8rem;color:#cfe9ea}
+.topbar .badge{background:var(--amber);color:#1c1204}
+.topbar button.secondary{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28)}
+.card{background:var(--card);border-color:var(--border);border-radius:18px;box-shadow:0 10px 30px -20px rgba(8,50,60,.45)}
+input,select{background:var(--field);color:var(--text);border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;font-family:inherit;transition:border-color .2s,box-shadow .2s}
+input[type=checkbox]{width:auto;accent-color:var(--accent)}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(14,143,138,.2)}
+label{font-size:.8rem;font-weight:500}
+button{border-radius:999px;font-family:inherit;font-weight:700;transition:transform .15s,filter .2s}
+button:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.1)}
+button:active{transform:scale(.97)}
+button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+button.secondary{background:var(--field);color:var(--text);border:1px solid var(--border)}
+#boxSummaryToggle,#salesToggle{font-family:'Outfit',sans-serif;font-size:1.05rem}
+.search{border-radius:999px;padding:12px 20px}
+.table-wrap{max-height:70vh;overflow:auto;border-radius:12px}
+th{position:sticky;top:0;background:var(--card);color:var(--muted);border-bottom:2px solid var(--accent)}
+tbody tr{transition:background .15s}
+tbody tr:hover{background:rgba(14,143,138,.12)}
+tbody tr:has(.row-select:checked){background:rgba(217,138,31,.18)}
+#itemsBody td:nth-child(13){font-weight:700;color:var(--amber);font-size:1rem}
+.status:not(:empty){background:var(--field);border-left:4px solid var(--amber);border-radius:8px;padding:10px 14px;color:var(--text)}
+#loginScreen{margin:10vh auto;padding:32px;border-top:8px solid var(--accent);text-align:center}
+@media (max-width:700px){.topbar::before,.topbar::after{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
 </head>
 <body>
 
@@ -108,6 +151,11 @@
         <button type="button" id="bulkPriceBtn" class="secondary" style="display:none;">💰 Bulk Set Price</button>
         <button type="button" id="logoutBtn" class="secondary">Log Out</button>
       </div>
+    </div>
+    <div id="stats">
+      <div><b id="stPcs">0</b><span>Pieces in stock</span></div>
+      <div><b id="stModels">0</b><span>Models</span></div>
+      <div><b id="stBoxes">0</b><span>Boxes</span></div>
     </div>
   </div>
 
@@ -486,6 +534,18 @@
     renderBoxSummary();
   }
 
+  function countTo(id, end) {
+    const el = document.getElementById(id);
+    const start = Number(el.textContent) || 0;
+    if (start === end || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = end; return; }
+    const t0 = performance.now();
+    requestAnimationFrame(function step(t) {
+      const k = Math.min(Math.max((t - t0) / 700, 0), 1);
+      el.textContent = Math.round(start + (end - start) * k);
+      if (k < 1) requestAnimationFrame(step);
+    });
+  }
+
   function renderBoxSummary() {
     const totals = {};
     const firstSeenIndex = {};
@@ -513,6 +573,9 @@
     });
     document.getElementById('boxCountTotal').textContent = boxKeys.length;
     document.getElementById('pcsCountTotal').textContent = pcsTotal;
+    countTo('stPcs', pcsTotal);
+    countTo('stBoxes', boxKeys.length);
+    countTo('stModels', new Set(allItems.map(r => r.brand + '|' + r.model)).size);
   }
 
   document.getElementById('searchBox').addEventListener('input', (e) => renderItemsTable(e.target.value));
