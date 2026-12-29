@@ -119,6 +119,29 @@ tbody tr:has(.row-select:checked){background:rgba(217,138,31,.18)}
 .status:not(:empty){background:var(--field);border-left:4px solid var(--amber);border-radius:8px;padding:10px 14px;color:var(--text)}
 #loginScreen{margin:10vh auto;padding:32px;border-top:8px solid var(--accent);text-align:center}
 @media (max-width:700px){.topbar::before,.topbar::after{display:none}}
+/* header fix: lenses sit at the far right, clear of text */
+.topbar::before{left:auto;right:196px}.topbar::after{left:auto;right:28px}
+@media (max-width:1100px){.topbar::before,.topbar::after{display:none}}
+/* form */
+#formCard{border-top:6px solid var(--accent);padding:24px}
+#formCard::before{content:"Add stock";display:block;font:700 1.35rem 'Outfit',sans-serif;margin-bottom:16px;color:var(--accent)}
+#itemForm input,#itemForm select,#saleForm input{background:rgba(14,143,138,.09);border-color:rgba(14,143,138,.35)}
+#extraColorsSection{border:2px dashed rgba(217,138,31,.55);background:rgba(217,138,31,.08);border-radius:14px;padding:14px}
+#submitBtn,#saleSubmitBtn,#loginBtn{background:linear-gradient(100deg,#0b5f66,#12a39d);color:#fff;padding:13px 30px;box-shadow:0 10px 20px -10px #0b7f7b}
+#addColorRowBtn{background:var(--amber);color:#1c1204;border:0}
+/* section bars */
+#boxSummaryToggle,#salesToggle{margin:-18px;padding:18px 22px;border-radius:17px;color:#fff}
+#boxSummaryToggle{background:linear-gradient(100deg,#8a5310,#b8741a)}
+#salesToggle{background:linear-gradient(100deg,#0c2b36,#0b6a70)}
+#boxSummaryContent,#salesContent{padding-top:18px}
+#boxSummaryBody{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:360px;overflow:auto}
+#boxSummaryBody .summary-row{background:rgba(217,138,31,.12);border-left:4px solid var(--amber);border-radius:8px;padding:4px 10px}
+/* tables */
+th{background:#0c3b46;color:#fff;border-bottom:3px solid var(--amber);padding:12px 10px}
+tbody tr:nth-child(even){background:rgba(14,143,138,.07)}
+#itemsBody td:nth-child(4){font-weight:700;color:var(--accent)}
+#itemsBody td:nth-child(13){text-align:center}
+.search{border:2px solid var(--accent)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
