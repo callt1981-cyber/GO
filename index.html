@@ -22,9 +22,6 @@
   button { background:var(--accent); color:#fff; border:none; padding:10px 18px; border-radius:6px; font-size:0.9rem; cursor:pointer; margin-top:6px; }
   button.secondary { background:#eee; color:#333; }
   button:disabled { opacity:0.6; cursor:not-allowed; }
-  .warning { background:var(--danger-bg); border:1px solid #f5c2c0; color:var(--danger); padding:12px; border-radius:8px; margin-top:14px; display:none; }
-  .warning.show { display:block; }
-  .warning button { margin-right:8px; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
   th { color:var(--muted); font-weight:600; font-size:0.75rem; text-transform:uppercase; }
   .table-wrap { overflow-x:auto; }
@@ -54,7 +51,7 @@
     margin: 10mm;
   }
   @media print {
-    #loginScreen, .topbar, .card form, #liveMatches, .warning, .status, .search, .no-print { display:none !important; }
+    #loginScreen, .topbar, .card form, #liveMatches, .status, .search, .no-print { display:none !important; }
     body { padding:0; }
     .card { border:none; padding:0; }
     .table-wrap { overflow:visible !important; }
@@ -169,15 +166,6 @@
       </div>
     </div>
 
-    <div id="warningBox" class="warning">
-      <div id="warningText"></div>
-      <div style="margin-top:10px;">
-        <button id="updateQtyBtn" type="button">Add qty to existing item instead</button>
-        <button id="forceAddBtn" type="button" class="secondary">Add as new item anyway</button>
-        <button id="cancelBtn" type="button" class="secondary">Cancel</button>
-      </div>
-    </div>
-
     <div id="statusMsg" class="status"></div>
   </div>
 
@@ -263,8 +251,6 @@
   let currentRole = null; // 'admin' | 'edit' | 'view'
   let allItems = [];
   let editingId = null;
-  let pendingItem = null;
-  let pendingDupRow = null;
   const selectedIds = new Set();
 
   function updatePrintFilterClasses() {
@@ -291,12 +277,7 @@
   const appWrapper = document.getElementById('appWrapper');
   const loginError = document.getElementById('loginError');
   const form = document.getElementById('itemForm');
-  const warningBox = document.getElementById('warningBox');
-  const warningText = document.getElementById('warningText');
   const statusMsg = document.getElementById('statusMsg');
-  const updateQtyBtn = document.getElementById('updateQtyBtn');
-  const forceAddBtn = document.getElementById('forceAddBtn');
-  const cancelBtn = document.getElementById('cancelBtn');
   const submitBtn = document.getElementById('submitBtn');
   const cancelEditBtn = document.getElementById('cancelEditBtn');
   const formCard = document.getElementById('formCard');
@@ -363,6 +344,19 @@
 
   // ---------- HELPERS ----------
   function up(v) { return v.trim().toUpperCase(); }
+  function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function escRow(r) { return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, esc(v)])); }
+  function today() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); }
+  // "BOX1:3, BOX2:2" -> { BOX1: 3, BOX2: 2 }, or null if not valid
+  function parseBoxSplit(text) {
+    const out = {};
+    for (const part of text.split(',')) {
+      const m = part.trim().match(/^([^:]+):\s*(\d+)$/);
+      if (!m) return null;
+      out[m[1].trim()] = (out[m[1].trim()] || 0) + Number(m[2]);
+    }
+    return out;
+  }
 
   // Timestamp shown/exported only for admin and edit roles
   function canSeeTimestamp() { return currentRole === 'admin' || currentRole === 'edit'; }
@@ -398,12 +392,6 @@
   function buildDescription(f) {
     return [f.brand, f.item_type, f.model, f.size, f.rim_colour, f.side_colour, f.gender, f.material, f.rim_type, f.shape]
       .join('|').toLowerCase().replace(/\s+/g, '');
-  }
-
-  function resetWarning() {
-    warningBox.classList.remove('show');
-    pendingItem = null;
-    pendingDupRow = null;
   }
 
   function populateDatalist(id, values) {
@@ -479,10 +467,11 @@
         .filter(x => x.description === r.description && x.id !== r.id)
         .map(x => `${x.box} (SR#${serialMap[x.id]})`)
         .join(', ');
+      const h = escRow(r);
       tr.innerHTML = `<td class="no-print"><input type="checkbox" class="row-select" ${checked}></td>
-        <td>${r.item_type || ''}</td><td>${serialMap[r.id]}</td><td>${r.brand}</td><td>${r.model}</td><td>${r.size}</td><td>${r.rim_colour}</td>
-        <td>${r.side_colour}</td><td>${r.gender}</td><td>${r.material}</td><td>${r.rim_type}</td>
-        <td>${r.shape}</td><td>${r.quantity}</td><td>${boxDisplay}</td><td>${otherBoxes}</td><td>${r.price || ''}</td><td>${r.item_code || ''}</td>
+        <td>${h.item_type || ''}</td><td>${serialMap[r.id]}</td><td>${h.brand}</td><td>${h.model}</td><td>${h.size}</td><td>${h.rim_colour}</td>
+        <td>${h.side_colour}</td><td>${h.gender}</td><td>${h.material}</td><td>${h.rim_type}</td>
+        <td>${h.shape}</td><td>${h.quantity}</td><td>${esc(boxDisplay)}</td><td>${esc(otherBoxes)}</td><td>${h.price || ''}</td><td>${h.item_code || ''}</td>
         <td class="ts-col" style="white-space:nowrap;">${canSeeTimestamp() ? formatTimestamp(r.created_at) : ''}</td>
         <td class="no-print" style="white-space:nowrap;">${actionsHtml || '-'}</td>`;
       if (canEdit) tr.querySelector('.edit-btn').addEventListener('click', () => startEdit(r));
@@ -519,7 +508,7 @@
       const label = digitMatch ? key.slice(0, digitMatch.index).trim() + ' NO.' + digitMatch[1] : key;
       const row = document.createElement('div');
       row.className = 'summary-row';
-      row.innerHTML = `<span>${label}</span><span>${qty} PCS</span>`;
+      row.innerHTML = `<span>${esc(label)}</span><span>${qty} PCS</span>`;
       container.appendChild(row);
     });
     document.getElementById('boxCountTotal').textContent = boxKeys.length;
@@ -538,7 +527,7 @@
 
   // ---------- SALES MODULE ----------
   const saleDateInput = document.getElementById('saleDate');
-  if (saleDateInput) saleDateInput.value = new Date().toISOString().slice(0, 10);
+  if (saleDateInput) saleDateInput.value = today();
 
   document.getElementById('salesToggle').addEventListener('click', () => {
     const content = document.getElementById('salesContent');
@@ -571,33 +560,17 @@
     if (!qty || qty <= 0) { saleStatusMsg.textContent = '⚠️ Enter a valid quantity.'; return; }
     if (qty > item.quantity) { saleStatusMsg.textContent = `⚠️ Only ${item.quantity} in stock — cannot sell ${qty}.`; return; }
 
-    // Deduct from box_breakdown, depleting boxes in order until qty is covered
-    const breakdown = getBoxBreakdown(item);
-    let remaining = qty;
-    for (const box of Object.keys(breakdown)) {
-      if (remaining <= 0) break;
-      const take = Math.min(breakdown[box], remaining);
-      breakdown[box] -= take;
-      remaining -= take;
-    }
-    Object.keys(breakdown).forEach(box => { if (breakdown[box] <= 0) delete breakdown[box]; });
-    const newQty = item.quantity - qty;
-    const newBox = Object.keys(breakdown).join(', ') || item.box;
-
-    const { error: updateError } = await sb.from('items')
-      .update({ quantity: newQty, box: newBox, box_breakdown: breakdown })
-      .eq('id', item.id);
-    if (updateError) { saleStatusMsg.textContent = 'Error updating stock: ' + updateError.message; return; }
-
-    const { error: saleError } = await sb.from('sales').insert([{
-      item_id: item.id, item_code: code, brand: item.brand, model: item.model,
-      sale_date: saleDate, job_no: jobNo, qty: qty
-    }]);
-    if (saleError) { saleStatusMsg.textContent = 'Sale recorded but log failed to save: ' + saleError.message; }
-    else { saleStatusMsg.textContent = `✅ Sale recorded. Remaining stock: ${newQty}.`; }
+    const btn = document.getElementById('saleSubmitBtn');
+    btn.disabled = true; // stops double-click double sales
+    const { data: newQty, error } = await sb.rpc('record_sale', {
+      p_item_id: String(item.id), p_qty: qty, p_date: saleDate, p_job: jobNo
+    });
+    btn.disabled = false;
+    if (error) { saleStatusMsg.textContent = 'Sale not saved: ' + error.message; loadItems(); return; }
+    saleStatusMsg.textContent = `✅ Sale recorded. Remaining stock: ${newQty}.`;
 
     document.getElementById('saleForm').reset();
-    saleDateInput.value = new Date().toISOString().slice(0, 10);
+    saleDateInput.value = today();
     document.getElementById('saleQty').value = 1;
     document.getElementById('saleItemInfo').textContent = '';
     loadItems();
@@ -612,6 +585,7 @@
     if (error) { console.error('Error loading sales log', error); return; }
     (data || []).forEach(s => {
       const tr = document.createElement('tr');
+      s = escRow(s);
       tr.innerHTML = `<td>${s.sale_date}</td><td>${s.item_code}</td><td>${s.brand}</td><td>${s.model}</td><td>${s.job_no}</td><td>${s.qty}</td>`;
       body.appendChild(tr);
     });
@@ -644,9 +618,10 @@
     matches.slice(0, 15).forEach((r) => {
       const tr = document.createElement('tr');
       const realSno = allItems.findIndex(x => x.id === r.id) + 1;
-      tr.innerHTML = `<td>${r.item_type || ''}</td><td>${realSno}</td><td>${r.brand}</td><td>${r.model}</td><td>${r.size}</td><td>${r.rim_colour}</td>
-        <td>${r.side_colour}</td><td>${r.gender}</td><td>${r.material}</td><td>${r.rim_type}</td>
-        <td>${r.shape}</td><td>${r.quantity}</td><td>${r.box}</td><td>${r.price || ''}</td>`;
+      const h = escRow(r);
+      tr.innerHTML = `<td>${h.item_type || ''}</td><td>${realSno}</td><td>${h.brand}</td><td>${h.model}</td><td>${h.size}</td><td>${h.rim_colour}</td>
+        <td>${h.side_colour}</td><td>${h.gender}</td><td>${h.material}</td><td>${h.rim_type}</td>
+        <td>${h.shape}</td><td>${h.quantity}</td><td>${h.box}</td><td>${h.price || ''}</td>`;
       liveMatchesBody.appendChild(tr);
     });
   }
@@ -690,7 +665,7 @@
     document.getElementById('material').value = last.material || '';
     if (last.rim_type) document.getElementById('rimType').value = last.rim_type;
     document.getElementById('shape').value = last.shape || '';
-    document.getElementById('box').value = last.box || 'BOX1';
+    document.getElementById('box').value = (last.box || 'BOX1').split(',')[0].trim();
     document.getElementById('price').value = last.price || '';
     // Quantity is intentionally left alone — that's the one field meant to change.
 
@@ -756,7 +731,13 @@
     const desc = buildDescription(f);
 
     if (editingId) {
-      const boxBreakdown = { [f.box]: f.quantity };
+      let boxBreakdown = { [f.box]: f.quantity };
+      if (/[:,]/.test(f.box)) {
+        boxBreakdown = parseBoxSplit(f.box);
+        if (!boxBreakdown) { statusMsg.textContent = '⚠️ Write several boxes like BOX1:3, BOX2:2'; return; }
+        f.box = Object.keys(boxBreakdown).join(', ');
+        f.quantity = Object.values(boxBreakdown).reduce((a, b) => a + b, 0);
+      }
       const { error } = await sb.from('items').update({ ...f, description: desc, box_breakdown: boxBreakdown }).eq('id', editingId);
       if (error) { statusMsg.textContent = 'Error saving changes: ' + error.message; return; }
       statusMsg.textContent = '✅ Item updated.';
@@ -781,7 +762,7 @@
     } else {
       let summary = `✅ Saved ${okResults.length} of ${entries.length} colours.`;
       if (failed.length) summary += ` ⚠️ ${failed.length} failed.`;
-      statusMsg.innerHTML = summary + '<br>' + results.map(r => (r.ok ? '✅ ' : '⚠️ ') + r.message).join('<br>');
+      statusMsg.innerHTML = summary + '<br>' + results.map(r => (r.ok ? '✅ ' : '⚠️ ') + esc(r.message)).join('<br>');
     }
 
     if (okResults.length > 0) {
@@ -827,32 +808,11 @@
     document.getElementById('itemType').focus(); // Tab order restarts from Type
   }
 
-  async function generateItemCode(itemType) {
-    const now = new Date();
-    const yymm = String(now.getFullYear()).slice(-2) + String(now.getMonth() + 1).padStart(2, '0');
-    const typeCode = itemType === 'FRAME' ? '01' : '02'; // FRAME=01, SUNGLASS=02
-    const { count, error } = await sb.from('items').select('*', { count: 'exact', head: true }).eq('item_type', itemType);
-    const ordinal = (error ? 0 : (count || 0)) + 1;
-    const serial = String(ordinal).padStart(6, '0');
-    return yymm + typeCode + serial;
-  }
-
-  async function saveNewItem(f, desc, silent) {
-    const itemCode = await generateItemCode(f.item_type);
+  async function saveNewItem(f, desc) {
     const boxBreakdown = { [f.box]: f.quantity };
-    const { data, error } = await sb.from('items').insert([{ ...f, description: desc, item_code: itemCode, box_breakdown: boxBreakdown }]).select();
-    if (error) {
-      if (!silent) statusMsg.textContent = 'Error saving: ' + error.message;
-      return { ok: false, message: 'Error saving: ' + error.message };
-    }
-    const id = data && data[0] ? data[0].id : null;
-    if (!silent) {
-      statusMsg.textContent = '✅ Item added.';
-      resetFormKeepBox();
-      liveMatchesDiv.style.display = 'none';
-      loadItems();
-    }
-    return { ok: true, id, itemCode };
+    const { data, error } = await sb.from('items').insert([{ ...f, description: desc, box_breakdown: boxBreakdown }]).select();
+    if (error) return { ok: false, message: 'Error saving: ' + error.message };
+    return { ok: true, id: data[0].id, itemCode: data[0].item_code };
   }
 
   // Runs one colour's worth of fields through the same duplicate-check /
@@ -875,35 +835,16 @@
         if (updateError) return { ok: false, message: `${f.rim_colour}/${f.side_colour}: error updating — ${updateError.message}` };
         return { ok: true, id: sameBoxMatch.id, message: `${f.rim_colour}/${f.side_colour}: already in ${f.box} — qty ${sameBoxMatch.quantity} → ${newQty}.` };
       }
-      const saved = await saveNewItem(f, desc, true);
+      const saved = await saveNewItem(f, desc);
       if (!saved.ok) return { ok: false, message: `${f.rim_colour}/${f.side_colour}: ${saved.message}` };
       const otherLocations = existing.map(x => `${x.box} (${x.quantity} PCS)`).join(', ');
       return { ok: true, id: saved.id, message: `${f.rim_colour}/${f.side_colour}: new entry added for ${f.box}, barcode ${saved.itemCode}. Also stocked in: ${otherLocations}.` };
     }
 
-    const saved = await saveNewItem(f, desc, true);
+    const saved = await saveNewItem(f, desc);
     if (!saved.ok) return { ok: false, message: `${f.rim_colour}/${f.side_colour}: ${saved.message}` };
     return { ok: true, id: saved.id, message: `${f.rim_colour}/${f.side_colour}: added — barcode ${saved.itemCode}.` };
   }
-
-  updateQtyBtn.addEventListener('click', async () => {
-    if (!pendingDupRow || !pendingItem) return;
-    const newQty = pendingDupRow.quantity + pendingItem.quantity;
-    const { error } = await sb.from('items').update({ quantity: newQty }).eq('id', pendingDupRow.id);
-    if (error) { statusMsg.textContent = 'Error updating: ' + error.message; return; }
-    statusMsg.textContent = `✅ Updated existing item's quantity to ${newQty}.`;
-    resetFormKeepBox();
-    resetWarning();
-    loadItems();
-  });
-
-  forceAddBtn.addEventListener('click', async () => {
-    if (!pendingItem) return;
-    await saveNewItem(pendingItem, pendingItem.description);
-    resetWarning();
-  });
-
-  cancelBtn.addEventListener('click', resetWarning);
 
   function startEdit(r) {
     editingId = r.id;
@@ -918,19 +859,21 @@
     document.getElementById('rimType').value = r.rim_type;
     document.getElementById('shape').value = r.shape;
     document.getElementById('quantity').value = r.quantity;
-    document.getElementById('box').value = r.box;
+    const split = getBoxBreakdown(r);
+    document.getElementById('box').value = Object.keys(split).length > 1
+      ? Object.entries(split).map(([b, q]) => `${b}:${q}`).join(', ') : r.box;
     document.getElementById('price').value = r.price || '';
     submitBtn.textContent = 'Save Changes';
     cancelEditBtn.style.display = 'inline-block';
     clearExtraColorRows();
     extraColorsSection.style.display = 'none'; // editing is always one item at a time
-    resetWarning();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function stopEdit() {
     editingId = null;
     resetFormKeepBox();
+    document.getElementById('box').value = 'BOX1';
     extraColorsSection.style.display = '';
     submitBtn.textContent = 'Check & Add Item';
     cancelEditBtn.style.display = 'none';
@@ -951,34 +894,25 @@
   // ---------- PRINT / EXPORT ----------
   document.getElementById('printBtn').addEventListener('click', () => window.print());
 
-  function buildItemCode(r) {
-    // Fallback for older items saved before barcodes were stored permanently
-    const now = new Date();
-    const yymm = String(now.getFullYear()).slice(-2) + String(now.getMonth() + 1).padStart(2, '0');
-    const typeCode = r.item_type === 'FRAME' ? '01' : '02'; // FRAME=01, SUNGLASS=02
-    const sameType = allItems.filter(x => x.item_type === r.item_type);
-    const typeOrdinal = sameType.findIndex(x => x.id === r.id) + 1;
-    const serial = String(typeOrdinal).padStart(6, '0');
-    return yymm + typeCode + serial;
-  }
-
   async function buildQrLabels(items) {
     const container = document.getElementById('qrPrintArea');
     container.innerHTML = '';
     let successCount = 0;
     const imgLoadPromises = [];
     items.forEach(r => {
-      const itemCode = r.item_code || buildItemCode(r);
+      const itemCode = r.item_code;
+      if (!itemCode) return;
       const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=1&data=${encodeURIComponent(itemCode)}`;
       const barcodeUrl = `https://barcode.tec-it.com/barcode.ashx?data=${encodeURIComponent(itemCode)}&code=Code128&dpi=200&imagetype=Png`;
       const div = document.createElement('div');
       div.className = 'qr-label';
+      const h = escRow(r);
       div.innerHTML = `
         <img src="${qrUrl}" class="qr-img" alt="QR code">
         <div class="qr-text">
-          <div class="qr-digits">${itemCode}</div>
-          <div class="qr-desc">${r.brand} ${r.model} ${r.rim_colour}</div>
-          <div class="qr-price">${r.price ? 'PRICE: ' + r.price : ''}</div>
+          <div class="qr-digits">${esc(itemCode)}</div>
+          <div class="qr-desc">${h.brand} ${h.model} ${h.rim_colour}</div>
+          <div class="qr-price">${h.price ? 'PRICE: ' + r.price : ''}</div>
           <img src="${barcodeUrl}" class="barcode-img" alt="Barcode">
         </div>
       `;
@@ -1060,13 +994,13 @@
         .join(', ');
       const row = [r.item_type || '', sno, r.brand, r.model, r.size, r.rim_colour, r.side_colour, r.gender, r.material, r.rim_type, r.shape, r.quantity, formatBoxBreakdown(getBoxBreakdown(r)), otherBoxes, r.price || '', r.item_code || ''];
       if (canSeeTimestamp()) row.push(formatTimestamp(r.created_at));
-      lines.push(row.map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+      lines.push(row.map(v => `"${String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g,'""')}"`).join(','));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `eyewear-inventory-${new Date().toISOString().slice(0,10)}.csv`;
+    a.download = `eyewear-inventory-${today()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   });
